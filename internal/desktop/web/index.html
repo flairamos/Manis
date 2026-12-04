@@ -63,6 +63,7 @@ async function pollStatus(){
     const d=document.getElementById('deviceText');
     const dot=document.querySelector('#device .dot');
     if(s.online){dot.className='dot on';d.textContent=s.id?('ID '+s.id):'已连接信令服务器';}
+    else if(s.session){dot.className='dot busy';d.textContent='P2P 会话中（信令离线）';}
     else{dot.className='dot';d.textContent='未连接信令服务器';}
   }catch(e){document.querySelector('#device .dot').className='dot';document.getElementById('deviceText').textContent='未连接信令服务器';}
 }
