@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manis · 远程控制</title>
+<style>
+:root{--bg:#080d19;--panel:#10172a;--panel2:#151e35;--line:#253253;--text:#e8eefc;--muted:#8b98b5;--accent:#5b8cff;--ok:#35d07f;--warn:#ffc857;--bad:#ff6b7a}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:radial-gradient(1200px 700px at 70% -10%,#172a56 0%,var(--bg) 55%);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit}
+button{border:0;border-radius:10px;padding:9px 14px;background:#243155;color:var(--text);cursor:pointer;transition:.15s}
+button:hover{background:#2e3d69}button.primary{background:var(--accent);color:#fff}button.primary:hover{filter:brightness(1.08)}button.danger{background:#3a1b25;color:#ff9aa6}button.ghost{background:transparent;border:1px solid var(--line)}button:disabled{opacity:.45;cursor:not-allowed}
+input,select{background:#0b1224;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);outline:none;width:100%}
+input:focus,select:focus{border-color:var(--accent)}
+.app{display:grid;grid-template-columns:330px 1fr;height:100vh}
+.side{background:rgba(16,23,42,.94);border-right:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:16px;overflow:auto}
+.brand{display:flex;align-items:center;justify-content:space-between}.brand h1{font-size:21px;margin:0;letter-spacing:.4px}.brand h1 span{color:var(--accent)}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;background:#1b2440;color:var(--muted);font-size:12px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#5b6480}.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}.dot.busy{background:var(--warn);box-shadow:0 0 10px var(--warn)}.dot.bad{background:var(--bad)}
+.field label{display:block;color:var(--muted);font-size:12px;margin:0 0 6px}
+.stack{display:grid;gap:10px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row .fixed{flex:0 0 auto}
+.hint{color:var(--muted);font-size:12px}.sep{height:1px;background:var(--line);margin:2px 0}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.toolbar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:rgba(10,16,30,.7);flex-wrap:wrap}
+.toolbar .grow{flex:1}.stats{display:flex;gap:14px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.stats b{color:var(--text);font-weight:600}
+.stage{position:relative;flex:1;display:flex;align-items:center;justify-content:center;background:#05080f;min-height:0;overflow:hidden}
+#screen{max-width:100%;max-height:100%;width:auto;height:auto;outline:none;cursor:default;background:#05080f;box-shadow:0 20px 70px rgba(0,0,0,.55)}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(700px 400px at 50% 45%,rgba(30,48,95,.55),rgba(5,8,15,.92));backdrop-filter:blur(2px);z-index:2;transition:.2s}
+.overlay.hidden{opacity:0;pointer-events:none}
+.overlay .box{text-align:center;max-width:460px;padding:28px}
+.overlay h2{margin:0 0 8px;font-size:24px}.overlay p{margin:0;color:var(--muted)}
+.spinner{width:34px;height:34px;border:3px solid #2a3760;border-top-color:var(--accent);border-radius:50%;margin:0 auto 16px;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.panel{position:absolute;right:18px;top:70px;bottom:18px;width:min(420px,calc(100% - 36px));background:rgba(15,22,40,.98);border:1px solid var(--line);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.5);display:none;flex-direction:column;z-index:5;overflow:hidden}
+.panel.on{display:flex}.panel-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+.panel-head b{font-size:15px}.panel-body{padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;flex:1}
+.pathrow{display:flex;gap:6px}.pathrow input{flex:1}
+.files{flex:1;overflow:auto;border:1px solid var(--line);border-radius:12px;min-height:120px}
+.file{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:9px 10px;border-bottom:1px solid #1b2540;cursor:pointer}
+.file:last-child{border-bottom:0}.file:hover{background:#18233d}.file .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file .sz{color:var(--muted);font-size:12px}
+.progress{height:6px;background:#1b2540;border-radius:999px;overflow:hidden;display:none}.progress.on{display:block}.progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.drop{border:1px dashed #32436b;border-radius:12px;padding:14px;text-align:center;color:var(--muted);font-size:12px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d2948;border:1px solid var(--line);padding:10px 16px;border-radius:12px;color:var(--text);z-index:20;opacity:0;pointer-events:none;transition:.2s;max-width:80vw}
+.toast.on{opacity:1}
+#ime{position:fixed;left:-1000px;top:0;opacity:0;width:10px;height:10px}
+@media(max-width:800px){.app{grid-template-columns:1fr}.side{display:none}.panel{top:60px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><h1>Manis<span>.</span></h1><span class="pill"><span id="dot" class="dot"></span><span id="status">未连接</span></span></div>
+    <div class="stack">
+      <div class="field"><label>信令服务器</label><input id="server" placeholder="ws://127.0.0.1:8080/ws"></div>
+      <div class="field"><label>被控端 ID</label><input id="peerId" inputmode="numeric" placeholder="9 位数字 ID"></div>
+      <div class="field"><label>密码</label><input id="password" type="password" placeholder="临时密码或固定密码"></div>
+      <div class="row"><button class="primary" id="connectBtn" onclick="connect()">连接</button><button class="danger" id="disconnectBtn" onclick="disconnect()" disabled>断开</button></div>
+      <div class="hint" id="connHint">只建立端到端直连；打洞失败不会中继。</div>
+    </div>
+    <div class="sep"></div>
+    <div class="field"><label>画质</label>
+      <select id="quality" onchange="send({type:'quality',quality:this.value})">
+        <option value="smooth">流畅（低带宽）</option>
+        <option value="balanced" selected>均衡</option>
+        <option value="high">高清（高带宽）</option>
+      </select>
+    </div>
+    <div class="stack">
+      <button class="ghost" onclick="sendClipboard()">发送本机剪贴板</button>
+      <button class="ghost" onclick="getClipboard()">获取远程剪贴板</button>
+      <label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="autoClipboard" style="width:auto"> 自动同步远程剪贴板</label>
+    </div>
+    <div class="sep"></div>
+    <div class="row"><button class="ghost" onclick="toggleFiles()">文件传输</button><button class="ghost" onclick="toggleFullscreen()">全屏</button></div>
+    <div class="hint" style="margin-top:auto">点击画面后即可使用键鼠。Ctrl+Alt+Del 受 Windows 安全策略限制。</div>
+  </aside>
+  <main class="main">
+    <div class="toolbar">
+      <div class="grow"></div>
+      <div class="stats"><span>分辨率 <b id="res">-</b></span><span title="静止画面时只发送心跳帧，FPS 会自动降低">FPS <b id="fps">-</b></span><span>码率 <b id="bitrate">-</b></span><span>RTT <b id="rtt">-</b></span></div>
+    </div>
+    <div class="stage" id="stage">
+      <canvas id="screen" width="1280" height="720" tabindex="0"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="box"><div class="spinner" id="spinner"></div><h2 id="ovTitle">等待连接</h2><p id="ovText">输入对方 ID 和密码后点击“连接”。</p></div>
+      </div>
+      <div class="panel" id="filePanel">
+        <div class="panel-head"><b>远程文件</b><button class="ghost" onclick="toggleFiles()">关闭</button></div>
+        <div class="panel-body">
+          <div class="pathrow"><button class="ghost fixed" onclick="upDir()">↑</button><input id="remotePath" placeholder="根目录" onkeydown="if(event.key==='Enter')loadFiles(this.value)"><button class="primary fixed" onclick="loadFiles(document.getElementById('remotePath').value)">浏览</button></div>
+          <div class="files" id="fileList"><div class="hint" style="padding:12px">连接后浏览共享目录。</div></div>
+          <div class="progress" id="fileProgress"><i id="fileProgressBar"></i></div>
+          <div class="drop" id="dropZone">拖拽文件到这里上传，或 <label style="color:var(--accent);cursor:pointer">选择文件<input id="fileInput" type="file" multiple style="display:none" onchange="uploadFiles(this.files)"></label></div>
+          <div class="hint" id="fileHint">文件保存在被控端共享目录中。</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<textarea id="ime" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+<div class="toast" id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const canvas=$('screen'), ctx=canvas.getContext('2d', {alpha:false, desynchronized:true});
+let ws=null, connected=false, screenW=1280, screenH=720, lastClipboard='', currentPath='';
+let movePending=null, moveRaf=0, drawing=false, pendingBitmap=null, lastSentX=-9, lastSentY=-9, warpGuard=null;
+let wsRetry=0, wsTimer=null, wsSuperseded=false;
+
+function wsURL(){return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';}
+function connectWS(){
+  if(ws&&(ws.readyState===0||ws.readyState===1))return Promise.resolve();
+  ws=null;
+  return new Promise((resolve,reject)=>{
+    const sock=new WebSocket(wsURL()); ws=sock; sock.binaryType='arraybuffer';
+    sock.onopen=()=>{wsRetry=0;if(wsTimer){clearTimeout(wsTimer);wsTimer=null;}resolve();};
+    sock.onerror=()=>{if(sock.readyState!==1)reject(new Error('本地控制服务连接失败'));};
+    sock.onmessage=onMessage;
+    sock.onclose=()=>{
+      if(ws!==sock)return;
+      ws=null; connected=false; updateButtons();
+      if(wsSuperseded)return;
+      setStatus('busy','本地服务重连中…');
+      const delay=Math.min(8000,800*Math.pow(2,Math.min(wsRetry,4))); wsRetry++;
+      if(!wsTimer)wsTimer=setTimeout(()=>{wsTimer=null;if(!ws)connectWS().catch(()=>{});},delay);
+    };
+  });
+}
+function send(obj){if(ws&&ws.readyState===1)ws.send(JSON.stringify(obj));}
+async function connect(){
+  const server=$('server').value.trim(), id=$('peerId').value.trim(), password=$('password').value;
+  if(!id||!password){toast('请输入 ID 和密码');return;}
+  localStorage.setItem('manis.server',server);localStorage.setItem('manis.id',id);
+  $('connectBtn').disabled=true;$('disconnectBtn').disabled=false;
+  setOverlay(true,'正在连接…','建立本地控制通道');
+  try{ if(!ws||ws.readyState!==1) await connectWS(); }catch(e){toast(e.message);resetButtons();return;}
+  send({type:'connect',server,id,password});
+}
+function disconnect(){send({type:'disconnect'});connected=false;lastSentX=-9;lastSentY=-9;warpGuard=null;setOverlay(true,'已断开','可以重新连接。');updateButtons();}
+function updateButtons(){$('connectBtn').disabled=connected;$('disconnectBtn').disabled=!connected&&!$('disconnectBtn').dataset.active;}
+function setStatus(kind,text){$('dot').className='dot '+(kind==='on'?'on':kind==='busy'?'busy':kind==='bad'?'bad':'');$('status').textContent=text;}
+function setOverlay(show,title,text){
+  $('overlay').classList.toggle('hidden',!show);
+  if(title)$('ovTitle').textContent=title; if(text)$('ovText').textContent=text;
+  $('spinner').style.display=show?'block':'none';
+}
+function resetButtons(){$('connectBtn').disabled=false;$('disconnectBtn').disabled=true;}
+
+function onMessage(ev){
+  if(typeof ev.data==='string'){
+    let msg;try{msg=JSON.parse(ev.data)}catch(e){return}
+    handleEvent(msg);return;
+  }
+  drawFrame(ev.data);
+}
+function handleEvent(msg){
+  if(msg.type==='superseded'){wsSuperseded=true;connected=false;setStatus('bad','已在其他页面打开');setOverlay(true,'已在其他页面打开','请关闭其他 Manis 控制页面后刷新本页。');resetButtons();return;}
+  if(msg.type==='idle'){connected=false;setStatus('','未连接');setOverlay(true,'等待连接','输入对方 ID 和密码后点击“连接”。');resetButtons();return;}
+  if(msg.type==='status'){
+    const s=msg.status||'';
+    if(s==='connected'){connected=true;lastSentX=-9;lastSentY=-9;warpGuard=null;setStatus('on','已连接');setOverlay(false);updateButtons();focusIME();send({type:'quality',quality:$('quality').value});}
+    else if(s==='error'){connected=false;setStatus('bad','连接失败');setOverlay(true,'连接失败',msg.message||'未知错误');resetButtons();toast(msg.message||'连接失败');}
+    else if(s==='disconnected'){connected=false;setStatus('bad','已断开');setOverlay(true,'已断开',msg.message||'会话已结束');resetButtons();}
+    else {setStatus('busy',msg.message||'连接中');setOverlay(true,msg.message||'连接中','');}
+  }else if(msg.type==='screen'){
+    if(msg.data&&msg.data.width){screenW=msg.data.width;screenH=msg.data.height;canvas.width=screenW;canvas.height=screenH;$('res').textContent=screenW+'×'+screenH;}
+  }else if(msg.type==='stats'){
+    const d=msg.data||{};
+    if(d.fps!==undefined)$('fps').textContent=Number(d.fps).toFixed(0);
+    if(d.bitrate!==undefined)$('bitrate').textContent=(Number(d.bitrate)/1e6).toFixed(2)+' Mbps';
+    if(d.rtt!==undefined)$('rtt').textContent=d.rtt+' ms';
+  }else if(msg.type==='notice'){
+    toast(msg.message||'',9000);
+  }else if(msg.type==='clipboard'){
+    lastClipboard=(msg.data&&msg.data.text)||'';
+    if($('autoClipboard').checked&&lastClipboard){navigator.clipboard.writeText(lastClipboard).catch(()=>{});}
+    toast('远程剪贴板已更新');
+  }else if(msg.type==='file_progress'){
+    const d=msg.data||{};const pct=d.total?Math.min(100,Math.round(d.sent*100/d.total)):0;
+    $('fileProgress').classList.add('on');$('fileProgressBar').style.width=pct+'%';
+    $('fileHint').textContent=(d.direction==='upload'?'上传':'下载')+' '+(d.name||'')+' '+pct+'%';
+    if(d.done||pct>=100){setTimeout(()=>{$('fileProgress').classList.remove('on');$('fileProgressBar').style.width='0';},600);}
+  }
+}
+function drawFrame(buf){
+  const dv=new DataView(buf);const ml=dv.getUint32(0);
+  if(buf.byteLength<4+ml)return;
+  const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,ml)));
+  if(meta.width&&meta.height&&(canvas.width!==meta.width||canvas.height!==meta.height)){canvas.width=meta.width;canvas.height=meta.height;screenW=meta.width;screenH=meta.height;$('res').textContent=screenW+'×'+screenH;}
+  const jpeg=new Uint8Array(buf,4+ml);
+  const blob=new Blob([jpeg],{type:'image/jpeg'});
+  if(drawing){pendingBitmap=blob;return;}
+  drawing=true;
+  createImageBitmap(blob).then(bmp=>{ctx.drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();drawing=false;if(pendingBitmap){const b=pendingBitmap;pendingBitmap=null;drawFrameFromBlob(b);}}).catch(()=>{drawing=false;});
+}
+function drawFrameFromBlob(blob){
+  if(drawing){pendingBitmap=blob;return;}
+  drawing=true;
+  createImageBitmap(blob).then(bmp=>{ctx.drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();drawing=false;}).catch(()=>{drawing=false;});
+}
+function norm(e){
+  const r=canvas.getBoundingClientRect();
+  return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};
+}
+canvas.addEventListener('mousemove',e=>{
+  if(!connected)return;
+  const r=canvas.getBoundingClientRect();
+  if(r.width<1||r.height<1)return;
+  // Our own injected move comes back as a mousemove when viewer and agent run
+  // on the same machine.  Recognise it by where the remote cursor was placed
+  // and ignore it, otherwise the two sides fight in an endless loop.
+  if(warpGuard&&performance.now()-warpGuard.t<300&&Math.abs(e.screenX-warpGuard.x)<=3&&Math.abs(e.screenY-warpGuard.y)<=3){warpGuard=null;return;}
+  const p=norm(e);
+  if(Math.abs(p.x-lastSentX)*r.width<2&&Math.abs(p.y-lastSentY)*r.height<2)return;
+  lastSentX=p.x;lastSentY=p.y;movePending=p;
+  if(!moveRaf)moveRaf=requestAnimationFrame(()=>{moveRaf=0;if(movePending){const q=movePending;warpGuard={x:q.x*screen.width,y:q.y*screen.height,t:performance.now()};send({type:'mouse_move',x:q.x,y:q.y});}});
+});
+canvas.addEventListener('mousedown',e=>{if(!connected)return;e.preventDefault();canvas.focus();focusIME();const p=norm(e);lastSentX=p.x;lastSentY=p.y;warpGuard={x:p.x*screen.width,y:p.y*screen.height,t:performance.now()};send({type:'mouse_move',x:p.x,y:p.y});send({type:'mouse_down',button:e.button});});
+window.addEventListener('mouseup',e=>{if(connected)send({type:'mouse_up',button:e.button});});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('wheel',e=>{if(!connected)return;e.preventDefault();send({type:'mouse_wheel',delta:e.deltaY>0?-1:1});},{passive:false});
+canvas.addEventListener('click',()=>{canvas.focus();focusIME();});
+
+function isFormField(el){return el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.tagName==='SELECT')&&el.id!=='ime';}
+window.addEventListener('keydown',e=>{
+  if(!connected||isFormField(e.target)||e.isComposing)return;
+  if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Backspace','Delete','Enter',' '].includes(e.key))e.preventDefault();
+  send({type:'key_down',code:e.code,key:e.key,repeat:e.repeat});
+});
+window.addEventListener('keyup',e=>{
+  if(!connected||isFormField(e.target)||e.isComposing)return;
+  send({type:'key_up',code:e.code,key:e.key});
+});
+const ime=$('ime');
+ime.addEventListener('compositionend',e=>{if(connected&&e.data)send({type:'text',text:e.data});ime.value='';});
+function focusIME(){if(connected)ime.focus({preventScroll:true});}
+
+async function sendClipboard(){
+  try{const text=await navigator.clipboard.readText();send({type:'clipboard',text});toast('已发送剪贴板');}
+  catch(e){toast('浏览器未授予剪贴板读取权限');}
+}
+async function getClipboard(){
+  if(!lastClipboard){toast('远程剪贴板为空');return;}
+  try{await navigator.clipboard.writeText(lastClipboard);toast('已写入本机剪贴板');}catch(e){toast('浏览器未授予剪贴板写入权限');}
+}
+function toggleFiles(){$('filePanel').classList.toggle('on');if($('filePanel').classList.contains('on'))loadFiles(currentPath);}
+async function loadFiles(path){
+  if(!connected){toast('请先连接');return;}
+  currentPath=path||'';$('remotePath').value=currentPath;
+  try{
+    const r=await fetch('/api/files/list',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:currentPath})});
+    if(!r.ok)throw new Error(await r.text());
+    const res=await r.json();currentPath=res.path||currentPath;$('remotePath').value=currentPath;
+    const list=$('fileList');list.innerHTML='';
+    if(currentPath){const up=document.createElement('div');up.className='file';up.innerHTML='<span>📁</span><span class="nm">..</span><span class="sz"></span>';up.onclick=()=>loadFiles(currentPath.split('/').slice(0,-1).join('/'));list.appendChild(up);}
+    (res.entries||[]).sort((a,b)=>(b.is_dir-a.is_dir)||a.name.localeCompare(b.name)).forEach(en=>{
+      const d=document.createElement('div');d.className='file';
+      const icon=en.is_dir?'📁':'📄';const sz=en.is_dir?'':fmtSize(en.size);
+      d.innerHTML=`<span>${icon}</span><span class="nm">${escapeHTML(en.name)}</span><span class="sz">${sz}</span>`;
+      d.onclick=()=>{if(en.is_dir)loadFiles(en.path);else downloadFile(en.path);};
+      list.appendChild(d);
+    });
+    if(!(res.entries||[]).length)list.innerHTML='<div class="hint" style="padding:12px">空目录</div>';
+  }catch(e){toast(e.message);}
+}
+function upDir(){const parts=currentPath.split('/').filter(Boolean);parts.pop();loadFiles(parts.join('/'));}
+function downloadFile(path){window.location='/api/files/download?path='+encodeURIComponent(path);}
+function joinPath(a,b){return a? (a.replace(/\/+$/,'')+'/'+b) : b;}
+async function uploadFiles(files){
+  if(!connected){toast('请先连接');return;}
+  for(const f of files){
+    const path=joinPath(currentPath,f.name);
+    try{
+      const r=await fetch('/api/files/upload?path='+encodeURIComponent(path),{method:'POST',body:f,headers:{'Content-Type':'application/octet-stream'}});
+      if(!r.ok)throw new Error(await r.text());
+      toast('已上传 '+f.name);
+    }catch(e){toast('上传失败: '+e.message);}
+  }
+  loadFiles(currentPath);
+}
+const dz=$('dropZone');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.style.borderColor='var(--accent)';}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.style.borderColor='';}));
+dz.addEventListener('drop',e=>uploadFiles(e.dataTransfer.files));
+function fmtSize(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';if(n<1073741824)return (n/1048576).toFixed(1)+' MB';return (n/1073741824).toFixed(2)+' GB';}
+function escapeHTML(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function toast(text,ms){const t=$('toast');t.textContent=text;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),ms||2200);}
+function toggleFullscreen(){if(!document.fullscreenElement)$('stage').requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+$('server').value=localStorage.getItem('manis.server')||'ws://127.0.0.1:8080/ws';
+$('peerId').value=localStorage.getItem('manis.id')||'';
+setStatus('','未连接');
+connectWS().catch(e=>toast(e.message));
+</script>
+</body>
+</html>

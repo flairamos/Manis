@@ -1,0 +1,20 @@
+[Unit]
+Description=Manis signaling server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=manis
+Group=manis
+ExecStart=/opt/manis/manis-server -addr :8080 -data /var/lib/manis/ids.json
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/manis
+
+[Install]
+WantedBy=multi-user.target

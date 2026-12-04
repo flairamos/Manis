@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manis 被控端</title>
+<style>
+:root{--bg:#0b1020;--panel:#141b30;--line:#26304a;--text:#e8eefc;--muted:#8d9ab5;--accent:#5b8cff;--ok:#35d07f;--bad:#ff6b7a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2b5a 0%,var(--bg) 55%);color:var(--text);font:14px/1.6 "Segoe UI",system-ui,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.card{width:min(760px,100%);background:rgba(20,27,48,.92);border:1px solid var(--line);border-radius:20px;box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden}
+.head{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--line)}
+.brand{font-size:20px;font-weight:700;letter-spacing:.5px}.brand span{color:var(--accent)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:#1a2340;color:var(--muted);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}.dot.on{background:var(--ok);box-shadow:0 0 12px var(--ok)}
+.body{padding:24px;display:grid;gap:18px}
+.idbox{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:620px){.idbox{grid-template-columns:1fr}}
+.field{background:#10162a;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.label{color:var(--muted);font-size:12px;margin-bottom:6px}
+.value{font:700 28px/1.2 "Cascadia Mono",Consolas,monospace;letter-spacing:2px;word-break:break-all}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px}
+button{border:0;border-radius:10px;padding:9px 14px;background:#222c49;color:var(--text);cursor:pointer;font:inherit}
+button:hover{background:#2b375b}button.primary{background:var(--accent);color:white}button.danger{background:#3a1b25;color:#ff9aa6}
+input{width:100%;background:#0c1224;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);font:inherit;outline:none}
+input:focus{border-color:var(--accent)}
+.hint{color:var(--muted);font-size:12px}.session{display:none;border-color:#2d6b4d;background:#10251c}
+.session.on{display:block}.foot{color:var(--muted);font-size:12px;padding:0 24px 22px}
+.err{color:#ff9aa6;font-size:12px;min-height:18px}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <div class="brand">Manis <span>Agent</span></div>
+    <div class="pill"><span id="dot" class="dot"></span><span id="net">连接中…</span></div>
+  </div>
+  <div class="body">
+    <div class="idbox">
+      <div class="field">
+        <div class="label">本机 ID</div>
+        <div id="id" class="value">------</div>
+        <div class="row"><button onclick="copyText('id')">复制 ID</button></div>
+      </div>
+      <div class="field">
+        <div class="label">临时密码（重启后更换）</div>
+        <div id="temp" class="value">----------</div>
+        <div class="row"><button onclick="copyText('temp')">复制密码</button><button onclick="newTemp()">换一个</button></div>
+      </div>
+    </div>
+    <div class="field session" id="session">
+      <div class="label">当前会话</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <div><b id="viewer">-</b><div class="hint" id="viewerHint">-</div></div>
+        <button class="danger" onclick="disconnect()">立即断开</button>
+      </div>
+    </div>
+    <div class="field">
+      <div class="label">固定密码（无人值守时使用）</div>
+      <div class="row" style="margin-top:0">
+        <input id="fixed" type="password" placeholder="留空并保存可关闭固定密码">
+        <button class="primary" onclick="saveFixed()">保存</button>
+      </div>
+      <div class="hint" id="fixedHint">未设置固定密码</div>
+    </div>
+    <div class="err" id="err"></div>
+  </div>
+  <div class="foot">连接提示会显示在当前桌面。Manis 只建立端到端直连，不经过中继。</div>
+</div>
+<script>
+let status={};
+async function refresh(){
+  try{
+    const r=await fetch('/api/status'); status=await r.json();
+    document.getElementById('id').textContent=status.id||'------';
+    document.getElementById('temp').textContent=status.temp_password||'----------';
+    document.getElementById('net').textContent=status.online?'已连接信令服务器':'等待信令服务器';
+    document.getElementById('dot').className='dot'+(status.online?' on':'');
+    document.getElementById('fixedHint').textContent=status.fixed_password_set?'已设置固定密码':'未设置固定密码';
+    const s=document.getElementById('session');
+    if(status.session){s.classList.add('on');document.getElementById('viewer').textContent=status.session;
+      const ph={connecting:'正在建立直连…',authenticating:'正在验证对方身份…',approval:'等待你在本机确认连接',active:'对方正在控制此电脑'};
+      document.getElementById('viewerHint').textContent=ph[status.phase]||'正在协商连接…';}
+    else{s.classList.remove('on');}
+  }catch(e){}
+}
+async function copyText(id){
+  try{await navigator.clipboard.writeText(document.getElementById(id).textContent);document.getElementById('err').textContent='已复制';setTimeout(()=>document.getElementById('err').textContent='',1500);}catch(e){document.getElementById('err').textContent='复制失败，请手动选择';}
+}
+async function newTemp(){await fetch('/api/temp-password',{method:'POST'});refresh();}
+async function saveFixed(){
+  const password=document.getElementById('fixed').value;
+  const r=await fetch('/api/fixed-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
+  if(r.ok){document.getElementById('fixed').value='';document.getElementById('err').textContent=password?'固定密码已保存':'固定密码已关闭';setTimeout(()=>document.getElementById('err').textContent='',1800);refresh();}
+  else document.getElementById('err').textContent=await r.text();
+}
+async function disconnect(){await fetch('/api/disconnect',{method:'POST'});refresh();}
+refresh();setInterval(refresh,1500);
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+services:
+  manis-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: manis-server:latest
+    container_name: manis-server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - manis-data:/data
+    # 公网部署建议取消注释并修改：
+    # command: ["-addr", ":8080", "-data", "/data/manis-server.json", "-secret", "change-me"]
+
+volumes:
+  manis-data:
