@@ -13,10 +13,12 @@ import (
 //go:embed web
 var agentWeb embed.FS
 
-func (a *Agent) serveUI(ctx context.Context) error {
+// Handler returns the local status page and its API.  The desktop shell mounts
+// it under a path prefix, so the page uses relative URLs.
+func (a *Agent) Handler() http.Handler {
 	sub, err := fs.Sub(agentWeb, "web")
 	if err != nil {
-		return err
+		panic(err)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +36,7 @@ func (a *Agent) serveUI(ctx context.Context) error {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if err := a.setFixedPassword(body.Password); err != nil {
+		if err := a.SetFixedPassword(body.Password); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -61,10 +63,13 @@ func (a *Agent) serveUI(ctx context.Context) error {
 		writeJSON(w, map[string]any{"ok": true})
 	})
 	mux.Handle("/", http.FileServer(http.FS(sub)))
+	return mux
+}
 
+func (a *Agent) serveUI(ctx context.Context) error {
 	srv := &http.Server{
 		Addr:              a.cfg.UIAddr,
-		Handler:           mux,
+		Handler:           a.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

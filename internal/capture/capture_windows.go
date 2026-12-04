@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/jpeg"
 	"sync"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -59,7 +60,67 @@ var (
 	procGetDIBits              = gdi32.NewProc("GetDIBits")
 	procDeleteObject           = gdi32.NewProc("DeleteObject")
 	procDeleteDC               = gdi32.NewProc("DeleteDC")
+
+	procEnumDisplayMonitors = user32.NewProc("EnumDisplayMonitors")
+	procGetMonitorInfoW     = user32.NewProc("GetMonitorInfoW")
 )
+
+// Rect is a rectangle in virtual-desktop pixels.
+type Rect struct {
+	X, Y, W, H int
+}
+
+// Monitor describes one display.
+type Monitor struct {
+	Index   int
+	X, Y    int
+	W, H    int
+	Primary bool
+	Name    string
+}
+
+// Rect returns the monitor rectangle.
+func (m Monitor) Rect() Rect { return Rect{X: m.X, Y: m.Y, W: m.W, H: m.H} }
+
+// VirtualRect returns the whole virtual desktop.
+func (c *Capturer) VirtualRect() Rect {
+	x, y, w, h := c.ScreenInfo()
+	return Rect{X: x, Y: y, W: w, H: h}
+}
+
+type monitorInfoEx struct {
+	Size    uint32
+	Monitor rect
+	Work    rect
+	Flags   uint32
+	Device  [32]uint16
+}
+
+const monitorInfoPrimary = 0x00000001
+
+// Monitors enumerates the connected displays in virtual-desktop coordinates.
+func (c *Capturer) Monitors() []Monitor {
+	var out []Monitor
+	cb := syscall.NewCallback(func(hMonitor, hdc, lprc, data uintptr) uintptr {
+		var mi monitorInfoEx
+		mi.Size = uint32(unsafe.Sizeof(mi))
+		if r, _, _ := procGetMonitorInfoW.Call(hMonitor, uintptr(unsafe.Pointer(&mi))); r == 0 {
+			return 1
+		}
+		out = append(out, Monitor{
+			Index:   len(out),
+			X:       int(mi.Monitor.left),
+			Y:       int(mi.Monitor.top),
+			W:       int(mi.Monitor.right - mi.Monitor.left),
+			H:       int(mi.Monitor.bottom - mi.Monitor.top),
+			Primary: mi.Flags&monitorInfoPrimary != 0,
+			Name:    windows.UTF16ToString(mi.Device[:]),
+		})
+		return 1
+	})
+	procEnumDisplayMonitors.Call(0, 0, cb, 0)
+	return out
+}
 
 type bitmapInfoHeader struct {
 	Size          uint32
@@ -83,6 +144,10 @@ type bitmapInfo struct {
 type point struct {
 	X int32
 	Y int32
+}
+
+type rect struct {
+	left, top, right, bottom int32
 }
 
 type cursorInfo struct {
@@ -121,6 +186,9 @@ type Frame struct {
 type Options struct {
 	Quality  int
 	MaxWidth int
+	// Rect limits capture to one monitor. A zero rectangle means the whole
+	// virtual desktop.
+	Rect Rect
 }
 
 // Capturer owns reusable GDI objects.  It is not safe for concurrent Capture
@@ -184,6 +252,9 @@ func (c *Capturer) Capture(opt Options) (Frame, error) {
 	x, y, w, h := c.ScreenInfo()
 	if w <= 0 || h <= 0 {
 		return Frame{}, errors.New("invalid screen size")
+	}
+	if opt.Rect.W > 0 && opt.Rect.H > 0 {
+		x, y, w, h = opt.Rect.X, opt.Rect.Y, opt.Rect.W, opt.Rect.H
 	}
 	outW, outH := w, h
 	if opt.MaxWidth > 0 && w > opt.MaxWidth {
@@ -293,6 +364,15 @@ func (c *Capturer) ensureSize(w, h int) error {
 	c.lastJPEG = nil
 	c.lastHash = 0
 	return nil
+}
+
+// Invalidate forces the next Capture to produce a fresh JPEG, even if the
+// pixels are identical to the previous monitor.
+func (c *Capturer) Invalidate() {
+	c.mu.Lock()
+	c.lastHash = 0
+	c.lastJPEG = nil
+	c.mu.Unlock()
 }
 
 func hashBytes(b []byte) uint64 {

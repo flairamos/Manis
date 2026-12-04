@@ -6,6 +6,7 @@ package input
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"unicode/utf16"
 	"unsafe"
 
@@ -34,10 +35,20 @@ const (
 )
 
 var (
-	user32         = windows.NewLazySystemDLL("user32.dll")
-	procSendInput  = user32.NewProc("SendInput")
-	procVkKeyScanW = user32.NewProc("VkKeyScanW")
+	user32               = windows.NewLazySystemDLL("user32.dll")
+	procSendInput        = user32.NewProc("SendInput")
+	procVkKeyScanW       = user32.NewProc("VkKeyScanW")
+	procGetSystemMetrics = user32.NewProc("GetSystemMetrics")
 )
+
+const (
+	smXVirtualScreen  = 76
+	smYVirtualScreen  = 77
+	smCXVirtualScreen = 78
+	smCYVirtualScreen = 79
+)
+
+type rect struct{ x, y, w, h int }
 
 type mouseInput struct {
 	dx, dy    int32
@@ -69,17 +80,70 @@ type input struct {
 }
 
 // Injector sends input events to the current desktop.
-type Injector struct{}
+type Injector struct {
+	mu     sync.Mutex
+	bounds rect
+}
 
 func New() *Injector { return &Injector{} }
 
-// MouseMove moves the cursor to normalized virtual-desktop coordinates.
+// SetBounds limits mouse coordinates to one monitor (in virtual-desktop
+// pixels).  A zero rectangle means the whole virtual desktop.
+func (i *Injector) SetBounds(x, y, w, h int) {
+	i.mu.Lock()
+	i.bounds = rect{x: x, y: y, w: w, h: h}
+	i.mu.Unlock()
+}
+
+// MouseMove moves the cursor to normalized coordinates inside the selected
+// monitor (or the whole virtual desktop when no bounds were set).
 func (i *Injector) MouseMove(x, y float64) error {
+	if x < 0 {
+		x = 0
+	}
+	if x > 1 {
+		x = 1
+	}
+	if y < 0 {
+		y = 0
+	}
+	if y > 1 {
+		y = 1
+	}
+	i.mu.Lock()
+	b := i.bounds
+	i.mu.Unlock()
+	if b.w > 1 && b.h > 1 {
+		px := b.x + int(x*float64(b.w-1))
+		py := b.y + int(y*float64(b.h-1))
+		vx, vy, vw, vh := virtualScreen()
+		if vw > 1 && vh > 1 {
+			x = float64(px-vx) / float64(vw-1)
+			y = float64(py-vy) / float64(vh-1)
+		}
+	}
 	return sendMouse(mouseInput{
 		dx:    normCoord(x),
 		dy:    normCoord(y),
 		flags: mouseMove | mouseAbsolute | mouseVirtualDesk,
 	})
+}
+
+func virtualScreen() (x, y, w, h int) {
+	x = getMetric(smXVirtualScreen)
+	y = getMetric(smYVirtualScreen)
+	w = getMetric(smCXVirtualScreen)
+	h = getMetric(smCYVirtualScreen)
+	if w <= 0 || h <= 0 {
+		w = getMetric(0)
+		h = getMetric(1)
+	}
+	return
+}
+
+func getMetric(index int) int {
+	r, _, _ := procGetSystemMetrics.Call(uintptr(index))
+	return int(int32(r))
 }
 
 // MouseButton presses or releases a button (0=left, 1=middle, 2=right).

@@ -202,6 +202,12 @@ func (a *Agent) status() Status {
 	}
 }
 
+// SetFixedPassword updates the persisted fixed password. An empty string
+// disables the fixed password.
+func (a *Agent) SetFixedPassword(password string) error {
+	return a.setFixedPassword(password)
+}
+
 func (a *Agent) setFixedPassword(password string) error {
 	var hash string
 	var err error

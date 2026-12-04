@@ -112,6 +112,11 @@ type agentSession struct {
 	lastClipboard string
 	clipboardSeq  uint32
 
+	monitorMu sync.Mutex
+	monitors  []capture.Monitor
+	monitor   int
+	bounds    capture.Rect
+
 	framesSent uint64
 	bytesSent  uint64
 
@@ -318,8 +323,16 @@ func (s *agentSession) run(ctx context.Context) {
 		return
 	}
 	s.capturer = cap
-	ox, oy, w, h := cap.ScreenInfo()
-	s.a.log.Info("screen info", "x", ox, "y", oy, "width", w, "height", h)
+	monitors := cap.Monitors()
+	idx := 0
+	for _, m := range monitors {
+		if m.Primary {
+			idx = m.Index
+			break
+		}
+	}
+	_ = s.sendControl(protocol.Control{Type: protocol.CtrlMonitors, Monitors: toProtocolMonitors(monitors)})
+	s.selectMonitor(monitors, idx, true)
 	bannerErr := banner.Show(fmt.Sprintf("正在被 %s 远程控制", displayName(s.viewerName)),
 		func() {
 			s.a.log.Info("remote session ended from banner", "session", s.id)
@@ -328,7 +341,6 @@ func (s *agentSession) run(ctx context.Context) {
 	if bannerErr != nil {
 		s.a.log.Warn("cannot show session banner", "err", bannerErr)
 	}
-	s.sendControl(protocol.Control{Type: protocol.CtrlScreenInfo, Width: w, Height: h, OriginX: ox, OriginY: oy})
 	s.setPhase(phaseActive)
 	s.a.log.Info("remote session active", "session", s.id, "viewer", s.viewerName)
 	if s.sameHost {
@@ -407,6 +419,11 @@ func (s *agentSession) controlLoop(ctx context.Context) {
 			}
 		case protocol.CtrlQuality:
 			s.setQuality(msg.Quality)
+		case protocol.CtrlSelectMonitor:
+			s.monitorMu.Lock()
+			monitors := append([]capture.Monitor(nil), s.monitors...)
+			s.monitorMu.Unlock()
+			s.selectMonitor(monitors, msg.Index, true)
 		case protocol.CtrlPing:
 			_ = s.sendControl(protocol.Control{Type: protocol.CtrlPong})
 		case protocol.CtrlDisconnect:
@@ -448,6 +465,48 @@ func (s *agentSession) flushMouse() {
 	if dirty {
 		_ = s.injector.MouseMove(x, y)
 	}
+}
+
+// selectMonitor switches capture (and mouse mapping) to one monitor, or the
+// whole virtual desktop when index is negative.
+func (s *agentSession) selectMonitor(monitors []capture.Monitor, index int, notify bool) {
+	var r capture.Rect
+	switch {
+	case index < 0:
+		r = s.capturer.VirtualRect()
+	case index < len(monitors):
+		r = monitors[index].Rect()
+	default:
+		return
+	}
+	s.monitorMu.Lock()
+	s.monitors = monitors
+	s.monitor = index
+	s.bounds = r
+	s.monitorMu.Unlock()
+	s.injector.SetBounds(r.X, r.Y, r.W, r.H)
+	s.capturer.Invalidate()
+	s.a.log.Info("capture monitor", "index", index, "x", r.X, "y", r.Y, "width", r.W, "height", r.H)
+	if notify {
+		_ = s.sendControl(protocol.Control{Type: protocol.CtrlScreenInfo, Width: r.W, Height: r.H, OriginX: r.X, OriginY: r.Y})
+	}
+}
+
+func (s *agentSession) captureBounds() capture.Rect {
+	s.monitorMu.Lock()
+	defer s.monitorMu.Unlock()
+	return s.bounds
+}
+
+func toProtocolMonitors(ms []capture.Monitor) []protocol.Monitor {
+	out := make([]protocol.Monitor, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, protocol.Monitor{
+			Index: m.Index, X: m.X, Y: m.Y, Width: m.W, Height: m.H,
+			Primary: m.Primary, Name: m.Name,
+		})
+	}
+	return out
 }
 
 func (s *agentSession) inputLoop(ctx context.Context) {
@@ -502,7 +561,7 @@ func (s *agentSession) videoLoop(ctx context.Context) {
 			q.FPS = 20
 		}
 		frameStart := time.Now()
-		frame, err := s.capturer.Capture(capture.Options{Quality: q.Quality, MaxWidth: q.MaxWidth})
+		frame, err := s.capturer.Capture(capture.Options{Quality: q.Quality, MaxWidth: q.MaxWidth, Rect: s.captureBounds()})
 		if err != nil {
 			s.a.log.Warn("capture failed", "err", err)
 			time.Sleep(500 * time.Millisecond)

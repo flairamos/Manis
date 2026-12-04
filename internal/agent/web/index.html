@@ -10,6 +10,7 @@
 .card{width:min(760px,100%);background:rgba(20,27,48,.92);border:1px solid var(--line);border-radius:20px;box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden}
 .head{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--line)}
 .brand{font-size:20px;font-weight:700;letter-spacing:.5px}.brand span{color:var(--accent)}
+body.embed .brand{display:none}
 .pill{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:#1a2340;color:var(--muted);font-size:12px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}.dot.on{background:var(--ok);box-shadow:0 0 12px var(--ok)}
 .body{padding:24px;display:grid;gap:18px}
@@ -29,6 +30,7 @@ input:focus{border-color:var(--accent)}
 </style>
 </head>
 <body>
+<script>if(location.search.indexOf('embed=1')>=0)document.body.classList.add('embed');</script>
 <div class="card">
   <div class="head">
     <div class="brand">Manis <span>Agent</span></div>
@@ -70,7 +72,7 @@ input:focus{border-color:var(--accent)}
 let status={};
 async function refresh(){
   try{
-    const r=await fetch('/api/status'); status=await r.json();
+    const r=await fetch('api/status'); status=await r.json();
     document.getElementById('id').textContent=status.id||'------';
     document.getElementById('temp').textContent=status.temp_password||'----------';
     document.getElementById('net').textContent=status.online?'已连接信令服务器':'等待信令服务器';
@@ -86,14 +88,14 @@ async function refresh(){
 async function copyText(id){
   try{await navigator.clipboard.writeText(document.getElementById(id).textContent);document.getElementById('err').textContent='已复制';setTimeout(()=>document.getElementById('err').textContent='',1500);}catch(e){document.getElementById('err').textContent='复制失败，请手动选择';}
 }
-async function newTemp(){await fetch('/api/temp-password',{method:'POST'});refresh();}
+async function newTemp(){await fetch('api/temp-password',{method:'POST'});refresh();}
 async function saveFixed(){
   const password=document.getElementById('fixed').value;
-  const r=await fetch('/api/fixed-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
+  const r=await fetch('api/fixed-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
   if(r.ok){document.getElementById('fixed').value='';document.getElementById('err').textContent=password?'固定密码已保存':'固定密码已关闭';setTimeout(()=>document.getElementById('err').textContent='',1800);refresh();}
   else document.getElementById('err').textContent=await r.text();
 }
-async function disconnect(){await fetch('/api/disconnect',{method:'POST'});refresh();}
+async function disconnect(){await fetch('api/disconnect',{method:'POST'});refresh();}
 refresh();setInterval(refresh,1500);
 </script>
 </body>

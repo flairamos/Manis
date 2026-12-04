@@ -87,6 +87,16 @@ func (w *RotatingWriter) Close() error {
 
 // New creates a logger writing to stderr and (optionally) a rotating file.
 func New(level, logPath string) (*slog.Logger, func() error, error) {
+	return newLogger(level, logPath, true)
+}
+
+// NewFile creates a logger that only writes to the rotating file.  GUI
+// applications built with -H windowsgui have no usable stderr.
+func NewFile(level, logPath string) (*slog.Logger, func() error, error) {
+	return newLogger(level, logPath, false)
+}
+
+func newLogger(level, logPath string, withStderr bool) (*slog.Logger, func() error, error) {
 	lvl := slog.LevelInfo
 	switch strings.ToLower(level) {
 	case "debug":
@@ -97,7 +107,9 @@ func New(level, logPath string) (*slog.Logger, func() error, error) {
 		lvl = slog.LevelError
 	}
 	var writers []io.Writer
-	writers = append(writers, os.Stderr)
+	if withStderr {
+		writers = append(writers, os.Stderr)
+	}
 	var rot *RotatingWriter
 	if logPath != "" {
 		var err error
@@ -106,6 +118,9 @@ func New(level, logPath string) (*slog.Logger, func() error, error) {
 			return nil, nil, err
 		}
 		writers = append(writers, rot)
+	}
+	if len(writers) == 0 {
+		writers = append(writers, io.Discard)
 	}
 	h := slog.NewTextHandler(io.MultiWriter(writers...), &slog.HandlerOptions{Level: lvl})
 	log := slog.New(h)

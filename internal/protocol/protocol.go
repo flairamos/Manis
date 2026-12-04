@@ -6,7 +6,7 @@ package protocol
 import "encoding/json"
 
 // Version is a variable so release builds can override it with -ldflags -X.
-var Version = "0.1.0"
+var Version = "2.0.0"
 
 const (
 	ALPN        = "manis/1"
@@ -76,25 +76,27 @@ type SignalMessage struct {
 
 // Control message types (QUIC control stream).
 const (
-	CtrlAuth         = "auth"
-	CtrlAuthPending  = "auth_pending"
-	CtrlAuthResult   = "auth_result"
-	CtrlScreenInfo   = "screen_info"
-	CtrlMouseMove    = "mouse_move"
-	CtrlMouseDown    = "mouse_down"
-	CtrlMouseUp      = "mouse_up"
-	CtrlMouseWheel   = "mouse_wheel"
-	CtrlKeyDown      = "key_down"
-	CtrlKeyUp        = "key_up"
-	CtrlText         = "text"
-	CtrlClipboard    = "clipboard"
-	CtrlQuality      = "quality"
-	CtrlStats        = "stats"
-	CtrlDisconnect   = "disconnect"
-	CtrlPing         = "ping"
-	CtrlPong         = "pong"
-	CtrlNotice       = "notice"
-	CtrlRequestFrame = "request_frame"
+	CtrlAuth          = "auth"
+	CtrlAuthPending   = "auth_pending"
+	CtrlAuthResult    = "auth_result"
+	CtrlScreenInfo    = "screen_info"
+	CtrlMonitors      = "monitors"
+	CtrlSelectMonitor = "select_monitor"
+	CtrlMouseMove     = "mouse_move"
+	CtrlMouseDown     = "mouse_down"
+	CtrlMouseUp       = "mouse_up"
+	CtrlMouseWheel    = "mouse_wheel"
+	CtrlKeyDown       = "key_down"
+	CtrlKeyUp         = "key_up"
+	CtrlText          = "text"
+	CtrlClipboard     = "clipboard"
+	CtrlQuality       = "quality"
+	CtrlStats         = "stats"
+	CtrlDisconnect    = "disconnect"
+	CtrlPing          = "ping"
+	CtrlPong          = "pong"
+	CtrlNotice        = "notice"
+	CtrlRequestFrame  = "request_frame"
 )
 
 // Control is a control-stream message.  It intentionally uses a flat shape:
@@ -114,6 +116,10 @@ type Control struct {
 	OriginX int `json:"origin_x,omitempty"`
 	OriginY int `json:"origin_y,omitempty"`
 
+	// monitors / select_monitor
+	Monitors []Monitor `json:"monitors,omitempty"`
+	Index    int       `json:"index,omitempty"`
+
 	// input
 	X       float64 `json:"x,omitempty"`
 	Y       float64 `json:"y,omitempty"`
@@ -130,6 +136,17 @@ type Control struct {
 	Bitrate int64   `json:"bitrate,omitempty"`
 	RTT     int64   `json:"rtt,omitempty"` // milliseconds
 	Frames  uint64  `json:"frames,omitempty"`
+}
+
+// Monitor is one display reported by the agent.
+type Monitor struct {
+	Index   int    `json:"index"`
+	X       int    `json:"x"`
+	Y       int    `json:"y"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
+	Primary bool   `json:"primary"`
+	Name    string `json:"name,omitempty"`
 }
 
 // VideoFrame is the metadata that precedes every JPEG frame on the video
@@ -196,4 +213,5 @@ type BrowserCommand struct {
 	Repeat   bool    `json:"repeat,omitempty"`
 	Text     string  `json:"text,omitempty"`
 	Quality  string  `json:"quality,omitempty"`
+	Index    int     `json:"index,omitempty"`
 }

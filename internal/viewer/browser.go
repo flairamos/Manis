@@ -125,7 +125,7 @@ func (b *browserConn) readLoop(v *Viewer) {
 				s.close("disconnected by viewer")
 			}
 		case "mouse_move", "mouse_down", "mouse_up", "mouse_wheel",
-			"key_down", "key_up", "text", "clipboard", "quality", "request_frame":
+			"key_down", "key_up", "text", "clipboard", "quality", "request_frame", "monitor":
 			s := v.currentSession()
 			if s == nil {
 				continue
@@ -133,10 +133,15 @@ func (b *browserConn) readLoop(v *Viewer) {
 			if cmd.Type == "clipboard" && len(cmd.Text) > 100<<10 {
 				continue
 			}
+			ctrlType := cmd.Type
+			if cmd.Type == "monitor" {
+				ctrlType = protocol.CtrlSelectMonitor
+			}
 			msg := protocol.Control{
-				Type: cmd.Type, X: cmd.X, Y: cmd.Y, Button: cmd.Button,
+				Type: ctrlType, X: cmd.X, Y: cmd.Y, Button: cmd.Button,
 				Delta: cmd.Delta, Code: cmd.Code, Key: cmd.Key,
 				Repeat: cmd.Repeat, Text: cmd.Text, Quality: cmd.Quality,
+				Index: cmd.Index,
 			}
 			if err := s.sendControl(msg); err != nil {
 				v.log.Debug("control send failed", "err", err)

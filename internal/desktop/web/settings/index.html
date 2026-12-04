@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manis 设置</title>
+<style>
+:root{--bg:#080d19;--panel:#10172a;--panel2:#151e35;--line:#253253;--text:#e8eefc;--muted:#8b98b5;--accent:#5b8cff;--ok:#35d07f;--bad:#ff6b7a}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:radial-gradient(1200px 700px at 70% -10%,#172a56 0%,var(--bg) 55%);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif;overflow:auto}
+.wrap{max-width:760px;margin:0 auto;padding:26px 22px 40px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:12px;margin-bottom:22px}
+.card{background:rgba(16,23,42,.94);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px}
+label{display:block;color:var(--muted);font-size:12px;margin:0 0 6px}
+input,select,textarea{width:100%;background:#0b1224;border:1px solid var(--line);border-radius:9px;padding:9px 11px;color:var(--text);outline:none;font:inherit}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+textarea{min-height:86px;resize:vertical;font-family:Consolas,monospace;font-size:12px}
+.field{margin-bottom:16px}.field:last-child{margin-bottom:0}
+.hint{color:var(--muted);font-size:12px;margin-top:6px}
+.row{display:flex;gap:12px;align-items:center}
+.row>*{flex:1}.row .fixed{flex:0 0 auto}
+.check{display:flex;align-items:center;gap:9px;color:var(--text);font-size:13px;margin:10px 0}
+.check input{width:auto}
+button{border:0;border-radius:9px;padding:10px 18px;background:#243155;color:var(--text);font:inherit;cursor:pointer}
+button.primary{background:var(--accent);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+.msg{margin-top:12px;font-size:13px;min-height:20px}
+.msg.ok{color:var(--ok)}.msg.err{color:var(--bad)}
+.meta{color:var(--muted);font-size:12px;line-height:1.8}
+code{background:#0b1224;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>设置</h1>
+  <div class="sub">修改信令服务器或设备参数会重启本机服务，正在进行的会话会断开。</div>
+
+  <div class="card">
+    <div class="field">
+      <label for="server">信令服务器</label>
+      <input id="server" placeholder="ws://127.0.0.1:8080/ws 或 wss://你的域名/ws">
+      <div class="hint">只转发连接信令，不中转画面。留空则本机保持离线，不会注册到任何服务器。</div>
+    </div>
+    <div class="field">
+      <label for="stun">STUN 服务器</label>
+      <textarea id="stun" placeholder="留空使用内置公共列表"></textarea>
+      <div class="hint">每行一个，可留空。内置：stun.cloudflare.com:3478、stun.l.google.com:19302 等。</div>
+    </div>
+    <div class="field">
+      <label for="name">设备名称</label>
+      <input id="name" placeholder="这台电脑显示给对方的名字">
+    </div>
+    <div class="field">
+      <label for="root">文件传输目录</label>
+      <input id="root" placeholder="被控端允许读写的共享目录">
+    </div>
+    <div class="field">
+      <label for="quality">默认画质</label>
+      <select id="quality">
+        <option value="smooth">流畅（低带宽，1024 宽）</option>
+        <option value="balanced">均衡（1280 宽）</option>
+        <option value="high">高清（1600 宽）</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="field">
+      <label for="fixed">固定密码（无人值守）</label>
+      <input id="fixed" type="password" placeholder="留空则不修改已设置的固定密码">
+      <div class="hint">只保存 Argon2id 哈希。设置后可用固定密码连接；留空则不改动，如需关闭请到“我的设备”页清空并保存。</div>
+    </div>
+    <label class="check"><input id="autoAccept" type="checkbox"> 连接时自动接受，不弹本机确认框（仅无人值守时使用）</label>
+    <label class="check"><input id="autoStart" type="checkbox"> 开机自动启动 Manis</label>
+  </div>
+
+  <div class="row">
+    <button class="primary" id="save" onclick="save()">保存设置</button>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div style="margin-top:18px">
+    <button onclick="quitApp()">退出 Manis</button>
+  </div>
+
+  <div class="meta" style="margin-top:22px">
+    版本 <code id="version">-</code><br>
+    数据目录 <code id="dataDir">-</code>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let loaded=null;
+async function load(){
+  try{
+    const r=await fetch('/api/settings'); if(!r.ok) throw new Error(await r.text());
+    const c=await r.json(); loaded=c;
+    $('server').value=c.server||'';
+    $('stun').value=c.stun||'';
+    $('name').value=c.device_name||'';
+    $('root').value=c.file_root||'';
+    $('quality').value=c.quality||'balanced';
+    $('autoStart').checked=!!c.auto_start;
+    $('autoAccept').checked=!!c.auto_accept;
+    $('version').textContent='v'+(c.version||'-');
+    $('dataDir').textContent=c.data_dir||'-';
+  }catch(e){show('读取设置失败：'+e.message,false);}
+}
+function show(text,ok){const m=$('msg');m.textContent=text;m.className='msg '+(ok?'ok':'err');}
+function quitApp(){if(confirm('退出 Manis？'))fetch('/api/app/quit',{method:'POST'}).catch(()=>{});}
+async function save(){  $('save').disabled=true;show('保存中…',true);
+  const body={
+    server:$('server').value.trim(),
+    stun:$('stun').value,
+    device_name:$('name').value.trim(),
+    file_root:$('root').value.trim(),
+    quality:$('quality').value,
+    auto_start:$('autoStart').checked,
+    auto_accept:$('autoAccept').checked,
+    fixed_password:$('fixed').value
+  };
+  try{
+    const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!r.ok) throw new Error((await r.text()).trim());
+    $('fixed').value='';
+    try{localStorage.setItem('manis.server',body.server);localStorage.setItem('manis.quality',body.quality);}catch(e){}
+    show('设置已保存，服务已重启。',true);
+    if(window.parent&&window.parent!==window) window.parent.postMessage({type:'settings-saved'},'*');
+    load();
+  }catch(e){show(e.message||'保存失败',false);}
+  $('save').disabled=false;
+}
+load();
+</script>
+</body>
+</html>

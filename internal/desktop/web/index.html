@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manis</title>
+<style>
+:root{--bg:#080d19;--panel:#10172a;--line:#253253;--text:#e8eefc;--muted:#8b98b5;--accent:#5b8cff;--ok:#35d07f;--warn:#ffc857;--bad:#ff6b7a}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+.top{height:54px;display:flex;align-items:center;gap:18px;padding:0 18px;background:linear-gradient(180deg,#101a33,#0c1426);border-bottom:1px solid var(--line)}
+.brand{font-size:20px;font-weight:700;letter-spacing:.5px;white-space:nowrap}.brand span{color:var(--accent)}
+.tabs{display:flex;gap:6px;flex:1}
+.tab{border:0;background:transparent;color:var(--muted);padding:8px 16px;border-radius:9px;cursor:pointer;font:inherit}
+.tab:hover{background:#18233d;color:var(--text)}
+.tab.on{background:var(--accent);color:#fff}
+.right{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:12px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#5b6480;display:inline-block;margin-right:6px}
+.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.frames{position:relative;height:calc(100vh - 54px)}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg);display:none}
+iframe.on{display:block}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand">Manis<span>.</span></div>
+  <div class="tabs">
+    <button class="tab" data-tab="viewer" onclick="setTab('viewer')">连接别人</button>
+    <button class="tab" data-tab="agent" onclick="setTab('agent')">我的设备</button>
+    <button class="tab" data-tab="settings" onclick="setTab('settings')">设置</button>
+  </div>
+  <div class="right">
+    <span id="device"><span class="dot"></span><span id="deviceText">未连接信令服务器</span></span>
+    <span id="version"></span>
+  </div>
+</div>
+<div class="frames">
+  <iframe id="frame-viewer" src="/viewer/?embed=1" title="连接别人"></iframe>
+  <iframe id="frame-agent" src="/agent/?embed=1" title="我的设备"></iframe>
+  <iframe id="frame-settings" src="/settings/" title="设置"></iframe>
+</div>
+<script>
+const frames={viewer:document.getElementById('frame-viewer'),agent:document.getElementById('frame-agent'),settings:document.getElementById('frame-settings')};
+const tabs=[...document.querySelectorAll('.tab')];
+let current='';
+function setTab(name){
+  if(!frames[name])return;
+  current=name;
+  tabs.forEach(t=>t.classList.toggle('on',t.dataset.tab===name));
+  Object.entries(frames).forEach(([k,f])=>f.classList.toggle('on',k===name));
+  try{localStorage.setItem('manis.tab',name)}catch(e){}
+}
+window.setTab=setTab;
+async function loadSettings(){
+  try{const r=await fetch('/api/settings');if(!r.ok)return;const c=await r.json();
+    document.getElementById('version').textContent='v'+(c.version||'');
+    if(!c.configured)setTab('settings');
+    else setTab(localStorage.getItem('manis.tab')||'viewer');
+  }catch(e){setTab('viewer');}
+}
+async function pollStatus(){
+  try{const r=await fetch('/agent/api/status');if(!r.ok)throw 0;const s=await r.json();
+    const d=document.getElementById('deviceText');
+    const dot=document.querySelector('#device .dot');
+    if(s.online){dot.className='dot on';d.textContent=s.id?('ID '+s.id):'已连接信令服务器';}
+    else{dot.className='dot';d.textContent='未连接信令服务器';}
+  }catch(e){document.querySelector('#device .dot').className='dot';document.getElementById('deviceText').textContent='未连接信令服务器';}
+}
+window.addEventListener('message',e=>{
+  if(e.data&&e.data.type==='settings-saved'){
+    frames.viewer.src='/viewer/?embed=1&t='+Date.now();
+    frames.agent.src='/agent/?embed=1&t='+Date.now();
+    pollStatus();
+  }
+});
+loadSettings();
+pollStatus();
+setInterval(pollStatus,2500);
+</script>
+</body>
+</html>

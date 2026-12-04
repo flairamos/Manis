@@ -27,6 +27,7 @@ type Config struct {
 	Listen    string
 	STUN      []string
 	NoOpen    bool
+	NoUI      bool
 }
 
 // Viewer is the controlling application.
@@ -58,9 +59,13 @@ func New(cfg Config, log *slog.Logger) (*Viewer, error) {
 
 // Run serves the local UI until ctx is cancelled.
 func (v *Viewer) Run(ctx context.Context) error {
+	if v.cfg.NoUI {
+		<-ctx.Done()
+		return nil
+	}
 	srv := &http.Server{
 		Addr:              v.cfg.Listen,
-		Handler:           v.routes(),
+		Handler:           v.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
@@ -79,6 +84,10 @@ func (v *Viewer) Run(ctx context.Context) error {
 	}
 	return nil
 }
+
+// Handler returns the viewer page and its API.  The desktop shell mounts it
+// under a path prefix, so the page uses relative URLs.
+func (v *Viewer) Handler() http.Handler { return v.routes() }
 
 func (v *Viewer) routes() http.Handler {
 	mux := http.NewServeMux()
@@ -406,6 +415,9 @@ accepted:
 			v.event("screen", "connected", "", map[string]any{"width": msg.Width, "height": msg.Height})
 			break
 		}
+		if msg.Type == protocol.CtrlMonitors {
+			v.event("monitors", "", "", map[string]any{"monitors": msg.Monitors})
+		}
 	}
 	_ = ctrl.SetReadDeadline(time.Time{})
 
@@ -438,6 +450,25 @@ func (v *Viewer) event(typ, status, message string, data any) {
 		raw, _ = json.Marshal(data)
 	}
 	bc.sendJSON(protocol.ViewerEvent{Type: typ, Status: status, Message: message, Data: raw})
+}
+
+// Stop closes any active session and signaling connection.
+func (v *Viewer) Stop() {
+	v.mu.Lock()
+	s := v.session
+	cl := v.sig
+	cancel := v.connectCancel
+	v.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if s != nil {
+		s.close("viewer stopped")
+		return
+	}
+	if cl != nil {
+		cl.Close()
+	}
 }
 
 func (v *Viewer) currentSession() *viewerSession {

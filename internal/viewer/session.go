@@ -93,6 +93,11 @@ func (s *viewerSession) readControl() {
 			s.v.event("stats", "", "", map[string]any{
 				"fps": msg.FPS, "bitrate": msg.Bitrate, "rtt": msg.RTT, "frames": msg.Frames,
 			})
+		case protocol.CtrlMonitors:
+			s.v.event("monitors", "", "", map[string]any{"monitors": msg.Monitors})
+		case protocol.CtrlScreenInfo:
+			s.width, s.height = msg.Width, msg.Height
+			s.v.event("screen", "connected", "", map[string]any{"width": msg.Width, "height": msg.Height})
 		case protocol.CtrlNotice:
 			s.v.event("notice", "", msg.Text, nil)
 		case protocol.CtrlPing:
