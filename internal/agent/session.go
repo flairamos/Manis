@@ -20,6 +20,7 @@ import (
 	"manis/internal/capture"
 	"manis/internal/clipboard"
 	"manis/internal/input"
+	"manis/internal/power"
 	"manis/internal/protocol"
 	"manis/internal/transport"
 )
@@ -362,6 +363,13 @@ func (s *agentSession) run(ctx context.Context) {
 
 	vctx, vcancel := context.WithCancel(ctx)
 	defer vcancel()
+	// Keep the controlled display on for the whole session; otherwise the
+	// monitor sleeps after the idle timeout and GDI captures black frames.
+	go func() {
+		s.a.log.Info("keeping controlled display awake", "session", s.id)
+		power.KeepAwake(vctx)
+		s.a.log.Info("display sleep allowed again", "session", s.id)
+	}()
 	go s.inputLoop(vctx)
 	go s.controlLoop(vctx)
 	go s.videoLoop(vctx)
